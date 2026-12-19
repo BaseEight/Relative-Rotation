@@ -1,0 +1,51 @@
+name: Update website
+
+# Downloads fresh prices, rebuilds the page and publishes it to GitHub Pages.
+# If the download fails, nothing is published and the last good version stays up.
+on:
+  schedule:
+    - cron: '37 21 * * 1-5' # weekdays, after the 4 PM New York close in both summer and winter (UTC)
+  workflow_dispatch: # the "Run workflow" button
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', .gitignore]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # The 3-year weekly history is only downloaded again once a week; keep it between runs.
+      - uses: actions/cache@v6
+        with:
+          path: cache
+          key: weekly-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: weekly-
+      - run: node rrg.js --site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

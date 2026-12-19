@@ -16,6 +16,7 @@
 //   --serve    run the live server instead of writing a file   --port  server port (8765)
 //   --artifact [dir]  write index.html + data.json + data-1d.json for publishing as a claude.ai artifact, plus
 //                     prices for every US stock and ETF (see universe.js); --presets-only skips those
+//   --site [dir]      same files as a normal website (GitHub Pages); stops with an error if prices are missing
 //
 // Every page has a Weekly / Daily switch: weekly bars cover 3 years, daily bars 1 year (see INTERVALS).
 //   --list     print the presets and exit
@@ -108,6 +109,7 @@ function parseArgs(argv) {
   return {
     list: !!a.list, serve: !!a.serve, presetsOnly: !!a['presets-only'], port: +(a.port || 8765), groups,
     artifact: a.artifact ? (a.artifact === true ? 'artifact' : a.artifact) : null,
+    site: a.site ? (a.site === true ? 'site' : a.site) : null,
     window: +(a.window || 14), tail: +(a.tail || 10), smooth: +(a.smooth || 3),
     out: a.out || 'rrg.html',
   };
@@ -138,6 +140,9 @@ function fetchSeries(sym, interval) {
         if (interval === '1wk') d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
         return d.toISOString().slice(0, 10);
       };
+      // Yahoo sometimes leaves the newest bar blank for hours after the close; its quote already has that price.
+      const z = px.length - 1, mk = res.meta;
+      if (px[z] == null && mk.regularMarketPrice && key(mk.regularMarketTime) === key(res.timestamp[z])) px[z] = mk.regularMarketPrice;
       const map = new Map();
       res.timestamp.forEach((t, i) => { if (px[i] != null) map.set(key(t), px[i]); });
       return { name: res.meta.shortName || res.meta.longName || sym, map };
@@ -280,18 +285,24 @@ function serve(o) {
   const syms = allSymbols(o.groups);
   const data = meta(o.groups, o, false);
   for (const iv of Object.keys(INTERVALS)) data.iv[iv] = await buildInterval(syms, iv);
-  if (o.artifact) {
-    // Folder ready to publish as a claude.ai artifact: the page, data.json (presets + weekly prices)
+  const dir = o.site || o.artifact;
+  if (dir) {
+    // A website deploy replaces everything, so never build one from a partial download.
+    for (const iv of Object.keys(INTERVALS)) {
+      const n = Object.keys(data.iv[iv].prices).length;
+      if (o.site && n < syms.length * 0.9) throw new Error(`Only ${n} of ${syms.length} preset symbols downloaded (${iv}). Site not built.`);
+    }
+    // Folder ready to publish as a website or claude.ai artifact: the page, data.json (presets + weekly prices)
     // and data-1d.json (daily prices, loaded when the viewer switches to daily).
-    fs.mkdirSync(o.artifact, { recursive: true });
+    fs.mkdirSync(dir, { recursive: true });
     const daily = data.iv['1d']; delete data.iv['1d'];
-    fs.writeFileSync(path.join(o.artifact, 'index.html'), template());
-    fs.writeFileSync(path.join(o.artifact, 'data.json'), JSON.stringify(data));
-    fs.writeFileSync(path.join(o.artifact, 'data-1d.json'), JSON.stringify(daily));
-    console.log(`Wrote ${o.artifact}/index.html, data.json, data-1d.json`);
+    fs.writeFileSync(path.join(dir, 'index.html'), o.site ? wrap(template()) : template());
+    fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify(data));
+    fs.writeFileSync(path.join(dir, 'data-1d.json'), JSON.stringify(daily));
+    console.log(`Wrote ${dir}/index.html, data.json, data-1d.json`);
     // Presets are already written, so a failure here leaves the previous symbol files in place.
-    if (!o.presetsOnly) await require('./universe.js').buildUniverse(o.artifact)
-      .catch(e => console.warn(`ALL-SYMBOL UPDATE FAILED (${e.message}). The presets are fine; the previous symbol files were kept.`));
+    if (!o.presetsOnly) await require('./universe.js').buildUniverse(dir)
+      .catch(e => { if (o.site) throw e; console.warn(`ALL-SYMBOL UPDATE FAILED (${e.message}). The presets are fine; the previous symbol files were kept.`); });
   } else {
     fs.writeFileSync(o.out, renderPage(data));
     console.log(`Wrote ${o.out}`);

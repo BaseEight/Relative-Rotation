@@ -61,6 +61,9 @@ async function download(syms, range, interval) {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         for (const [sym, s] of Object.entries(await r.json())) {
           if (!s?.timestamp || !s.close) continue;
+          // Yahoo sometimes leaves the newest bar blank for hours after the close; fulldayPrice already has it.
+          const z = s.close.length - 1;
+          if (s.close[z] == null && s.fulldayPrice) s.close[z] = s.fulldayPrice;
           const m = new Map();
           s.timestamp.forEach((t, i) => {
             if (s.close[i] == null) return;
