@@ -1,0 +1,578 @@
+<title>Relative Rotation Graph</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root {
+    --bg: #fbfbfa; --fg: #1d1d1b; --muted: #6b6b66; --line: #d9d8d3; --panel: #ffffff;
+    --lead: rgba(46,160,67,.10); --weak: rgba(210,153,34,.12); --lag: rgba(218,54,51,.09); --imp: rgba(56,119,214,.10);
+    --leadT: #2a8a3e; --weakT: #a87714; --lagT: #c03431; --impT: #2f66b8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161615; --fg: #ecebe6; --muted: #9b9a94; --line: #34332f; --panel: #1e1e1c;
+      --lead: rgba(63,185,80,.12); --weak: rgba(210,153,34,.13); --lag: rgba(248,81,73,.11); --imp: rgba(88,146,255,.12);
+      --leadT: #56c46a; --weakT: #d9a93c; --lagT: #f0716b; --impT: #6fa3ff; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161615; --fg: #ecebe6; --muted: #9b9a94; --line: #34332f; --panel: #1e1e1c;
+    --lead: rgba(63,185,80,.12); --weak: rgba(210,153,34,.13); --lag: rgba(248,81,73,.11); --imp: rgba(88,146,255,.12);
+    --leadT: #56c46a; --weakT: #d9a93c; --lagT: #f0716b; --impT: #6fa3ff; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header, main { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  header { padding-block: 18px 6px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .htext { min-width: 0; }
+  .theme { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 13px; padding: 5px 11px; }
+  .theme svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .theme .sun { display: none; }
+  .theme.is-dark .sun { display: inline; }
+  .theme.is-dark .moon { display: none; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--impT); outline-offset: 2px; }
+  h1 { margin: 0; font-size: 20px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding-block: 10px 24px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  #chartWrap { padding: 8px; }
+  svg { width: 100%; height: auto; display: block; font-family: inherit; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 10px 12px 4px; }
+  .controls label { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  input[type=range] { accent-color: var(--fg); }
+  #date { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 90px; }
+  select { font: inherit; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  .drill { font-size: 11px; color: var(--muted); text-decoration: underline; cursor: pointer; margin-left: 6px; white-space: nowrap; }
+  .drill:hover { color: var(--fg); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; padding: 2px; gap: 2px; background: var(--bg); }
+  .seg button { border: 0; border-radius: 5px; padding: 3px 11px; font-size: 13px; background: transparent; color: var(--muted); }
+  .seg button[aria-pressed="true"] { background: var(--panel); color: var(--fg); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+  .seg button:disabled { cursor: progress; }
+  #customBar { padding: 8px 12px 0; }
+  .crow { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  .crow label { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  input[type=search], #bench { font: inherit; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+  #bench { text-transform: uppercase; }
+  .search { position: relative; flex: 1 1 280px; max-width: 420px; }
+  .search input { width: 100%; }
+  #sugg { position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none;
+          background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.25); max-height: 340px; overflow: auto; }
+  #sugg li { padding: 6px 8px; border-radius: 5px; cursor: pointer; display: flex; gap: 8px; align-items: baseline; }
+  #sugg li.act, #sugg li:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+  #sugg li b { min-width: 64px; }
+  #sugg li .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #sugg li .e { color: var(--muted); font-size: 11px; white-space: nowrap; }
+  #sugg li.has { opacity: .45; }
+  #chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 0 0; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 4px 2px 9px; font-size: 12px; font-weight: 600; }
+  .chip button { border: 0; background: none; padding: 0 5px; font-size: 14px; line-height: 1; color: var(--muted); }
+  .chip button:hover { color: var(--fg); }
+  .cmsg { color: var(--muted); font-size: 12px; padding: 6px 0 0; min-height: 1em; }
+  .cmsg.err { color: var(--lagT); }
+  .empty { fill: var(--muted); font-size: 14px; }
+  button { font: inherit; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 500; color: var(--muted); padding: 10px 10px 6px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; }
+  td { padding: 6px 10px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: 0; }
+  tr.off td { opacity: .4; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover td { background: color-mix(in srgb, var(--fg) 4%, transparent); }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .q { font-size: 12px; font-weight: 600; }
+  .nm { color: var(--muted); font-size: 12px; display: block; }
+  .note { color: var(--muted); font-size: 12px; padding: 10px 12px; border-top: 1px solid var(--line); }
+  .tbar { display: flex; gap: 6px; padding: 10px; border-top: 1px solid var(--line); }
+  .tbar button { font-size: 12px; padding: 3px 8px; }
+  .lbl { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+  .qlabel { font-size: 13px; font-weight: 600; opacity: .8; }
+  .tick { fill: var(--muted); font-size: 11px; }
+</style>
+<header>
+  <div class="htext">
+    <h1>Relative Rotation Graph</h1>
+    <div class="sub" id="sub"></div>
+  </div>
+  <button id="theme" class="theme" type="button" aria-label="Switch to dark mode" title="Switch to dark mode">
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/><g class="sun"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></svg>
+    <span id="themeLabel">Dark</span>
+  </button>
+</header>
+<main>
+  <section class="card">
+    <div class="controls">
+      <label>View <select id="preset"></select></label>
+      <div class="seg" id="ivSeg" role="group" aria-label="Bar interval">
+        <button type="button" data-iv="1wk" aria-pressed="true">Weekly</button><button type="button" data-iv="1d" aria-pressed="false">Daily</button>
+      </div>
+      <button id="play">Play</button>
+      <label>Date <input id="slider" type="range" min="0" step="1"> <span id="date"></span></label>
+      <label>Tail <input id="tail" type="range" min="1" max="30" step="1"> <span id="tailv"></span></label>
+    </div>
+    <div id="customBar" hidden>
+      <div class="crow">
+        <div class="search">
+          <input id="q" type="search" placeholder="Search ticker or company to add…" autocomplete="off" spellcheck="false">
+          <ul id="sugg" role="listbox" hidden></ul>
+        </div>
+        <label>Benchmark <input id="bench" list="benches" size="6" spellcheck="false"></label>
+        <datalist id="benches">
+          <option value="SPY"><option value="ACWI"><option value="QQQ"><option value="IWM"><option value="DIA"><option value="RSP">
+          <option value="XLK"><option value="XLF"><option value="XLV"><option value="XLE"><option value="XLI">
+          <option value="XLY"><option value="XLP"><option value="XLU"><option value="XLB"><option value="XLRE"><option value="XLC">
+        </datalist>
+        <button id="clearCustom">Clear all</button>
+      </div>
+      <div id="chips"></div>
+      <div id="cmsg" class="cmsg"></div>
+    </div>
+    <div id="chartWrap"><svg id="chart" viewBox="0 0 800 640" role="img" aria-label="Relative rotation graph"></svg></div>
+  </section>
+  <aside class="card">
+    <table>
+      <thead><tr><th data-k="sym">Ticker</th><th data-k="q">Quadrant</th><th data-k="r">Ratio</th><th data-k="m">Mom.</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="tbar"><button id="all">Show all</button><button id="none">Hide all</button><button id="toCustom" title="Start a custom list from the tickers in this view">Copy to Custom</button></div>
+    <div class="note">
+      Rotation normally runs clockwise: Improving → Leading → Weakening → Lagging.
+      Click a row to toggle it. RS-Ratio and RS-Momentum here are an open approximation of the JdK method (z-scored relative strength), so values won't match StockCharts exactly.
+      Tickers added from search use prices without dividend adjustment, so a large dividend shows up as a price drop.
+    </div>
+  </aside>
+</main>
+<script>
+let D = /*__DATA__*/null;
+
+// ---------- Light / dark toggle ----------
+// Starts from the saved choice, else whatever theme is showing (system or host setting); the choice is remembered.
+(() => {
+  const root = document.documentElement, btn = document.getElementById('theme'), label = document.getElementById('themeLabel');
+  const isDark = () => root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  const paint = () => {
+    const dark = isDark(), next = dark ? 'light' : 'dark';
+    btn.classList.toggle('is-dark', dark);
+    label.textContent = dark ? 'Light' : 'Dark';
+    btn.title = btn.ariaLabel = `Switch to ${next} mode`;
+  };
+  try { const saved = localStorage.getItem('rrg.theme'); if (saved === 'dark' || saved === 'light') root.dataset.theme = saved; } catch {}
+  btn.onclick = () => {
+    root.dataset.theme = isDark() ? 'light' : 'dark';
+    try { localStorage.setItem('rrg.theme', root.dataset.theme); } catch {}
+    paint();
+  };
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paint);
+  paint();
+})();
+
+// ---------- RRG math (same as rrg.js), used when the page ships raw prices ----------
+function ema(arr, k) {
+  const a = 2 / (k + 1); let prev = null;
+  return arr.map(v => v == null ? (prev = null) : (prev = prev == null ? v : prev + a * (v - prev)));
+}
+function zscore(arr, n) {
+  return arr.map((_, i) => {
+    if (i < n - 1) return null;
+    const w = arr.slice(i - n + 1, i + 1);
+    if (w.some(v => v == null)) return null;
+    const m = w.reduce((s, v) => s + v, 0) / n;
+    const sd = Math.sqrt(w.reduce((s, v) => s + (v - m) ** 2, 0) / n);
+    return sd ? (arr[i] - m) / sd : 0;
+  });
+}
+function rrgCalc(px, bench, n, smooth) {
+  const rs = ema(px.map((p, i) => p == null || bench[i] == null ? null : 100 * p / bench[i]), smooth);
+  const ratio = ema(zscore(rs, n).map(z => z == null ? null : 100 + z), smooth);
+  const roc = ratio.map((v, i) => (i && v != null && ratio[i - 1] != null) ? v - ratio[i - 1] : null);
+  const mom = ema(zscore(roc, n).map(z => z == null ? null : 100 + z), smooth);
+  return { ratio, mom };
+}
+// IV = the selected bar interval ('1wk' or '1d'); P = its data { dates, prices }.
+let IV = '1wk', P = null;
+try { const s = localStorage.getItem('rrg.interval'); if (s) IV = s; } catch {}
+const groupCache = {};
+// Load an interval's prices if the page doesn't have them yet (artifact / server keep daily in its own file).
+async function ensureIv(iv) {
+  if (D.iv[iv]) return;
+  const r = await fetch(`data-${iv}.json`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  D.iv[iv] = await r.json();
+}
+function presetGroups() {
+  return groupCache[IV] ||= D.presets.filter(p => P.prices[p.bench]).map(computeGroup);
+}
+
+function computeGroup(def) {
+  const b = P.prices[def.bench];
+  const series = [], missing = [];
+  for (const sym of def.tickers) {
+    const p = P.prices[sym];
+    if (!p) { missing.push(sym); continue; }
+    const { ratio, mom } = rrgCalc(p.px, b.px, D.window, D.smooth);
+    series.push({ sym, name: def.names?.[sym] || p.name, ratio, mom });
+  }
+  const starts = series.map(s => s.mom.findIndex(v => v != null)).filter(i => i >= 0);
+  const first = starts.length ? Math.min(...starts) : Math.max(0, P.dates.length - 1);
+  return {
+    key: def.key, label: def.label, bench: def.bench, missing,
+    dates: P.dates.slice(first),
+    series: series.map(s => ({
+      sym: s.sym, name: s.name,
+      pts: s.ratio.slice(first).map((r, i) => r == null || s.mom[first + i] == null ? null : [r, s.mom[first + i]]),
+    })),
+  };
+}
+
+(async () => {
+  if (!D) {
+    try { D = await (await fetch('data.json')).json(); }
+    catch { document.getElementById('sub').textContent = 'Could not load the price data for this page.'; return; }
+  }
+  if (!D.intervals[IV]) IV = '1wk';
+  try { await ensureIv(IV); } catch { IV = '1wk'; }
+  P = D.iv[IV];
+  main();
+})();
+
+function main() {
+const PALETTE = ['#2f6fdf','#e8590c','#2b9e5a','#c2255c','#7048e8','#0c8599','#d6a100','#868e96','#a61e4d','#5c940d','#1864ab','#f76707','#9c36b5','#087f5b','#e03131'];
+const svg = document.getElementById('chart');
+const W = 800, H = 640, M = { l: 52, r: 18, t: 18, b: 44 };
+const slider = document.getElementById('slider'), tailIn = document.getElementById('tail'), presetSel = document.getElementById('preset');
+tailIn.value = D.tail;
+// Which component preset each sector ETF drills into.
+const DRILL = { XLK: 'tech', XLF: 'financials', XLV: 'healthcare', XLE: 'energy', XLI: 'industrials', XLY: 'discretionary',
+  XLP: 'staples', XLU: 'utilities', XLB: 'materials', XLRE: 'realestate', XLC: 'communication' };
+const groupKeys = new Set(D.presets.map(g => g.key));
+D.presets.forEach(g => presetSel.append(new Option(g.label, g.key)));
+presetSel.append(new Option('Custom — search & add tickers', 'custom'));
+
+let G, S, ext;
+function loadGroup(key) {
+  key = decodeURIComponent(key || '');
+  if (key.startsWith('custom')) return openCustom(key);
+  customBar.hidden = true;
+  const groups = presetGroups();
+  const g = groups.find(g => g.key === key) || groups[0];
+  if (location.hash.slice(1) !== g.key) history.replaceState(null, '', '#' + g.key);
+  setGroup(g);
+}
+function setGroup(g) {
+  G = g;
+  presetSel.value = G.key;
+  S = G.series.map((s, i) => ({ ...s, color: PALETTE[i % PALETTE.length], on: true }));
+  slider.max = G.dates.length - 1; slider.value = G.dates.length - 1;
+  document.getElementById('sub').textContent =
+    `${G.label} · ${D.intervals[IV].toLowerCase()} bars · ${D.window}-bar window · data as of ${G.dates.at(-1)} · generated ${D.generated}`;
+  // Fixed, symmetric scale around 100 so scrubbing doesn't rescale the plot.
+  ext = S.length ? 1 : 3;
+  S.forEach(s => s.pts.forEach(p => { if (p) ext = Math.max(ext, Math.abs(p[0] - 100), Math.abs(p[1] - 100)); }));
+  ext = Math.ceil(ext * 1.08 * 2) / 2;
+  draw();
+  if (G.key === 'custom') renderChips();
+}
+
+// ---------- Custom watchlist ----------
+const customBar = document.getElementById('customBar'), qIn = document.getElementById('q'), sugg = document.getElementById('sugg');
+const benchIn = document.getElementById('bench'), chipsEl = document.getElementById('chips'), cmsg = document.getElementById('cmsg');
+const SYM_RE = /^[A-Z0-9.\-^=]{1,15}$/;
+if (!D.live) // snapshot: only offer benchmarks the page actually has prices for
+  document.getElementById('benches').replaceChildren(...Object.keys(P.prices).sort().map(s => new Option(s, s)));
+// Published page: every US stock and ETF is available, in price files loaded only when a ticker needs one.
+let US = null, usLoad = null; // symbol -> { name, type, file }
+function loadUS() {
+  if (D.live) return Promise.resolve();
+  return usLoad ||= fetch('symbols.json').then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+    .then(list => { US = new Map(list.map(([s, name, etf, file]) => [s, { name, type: etf ? 'ETF' : 'EQUITY', file }])); })
+    .catch(() => { usLoad = null; });
+}
+const pxFiles = {};
+function pxFile(iv, n) {
+  const f = `px-${iv}-${String(n).padStart(2, '0')}.json`;
+  return pxFiles[f] ||= fetch(f).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+    .catch(e => { delete pxFiles[f]; throw e; });
+}
+async function usPrices(iv, syms) {
+  await loadUS();
+  if (!US) throw new Error('no symbol list');
+  const prices = {}, missing = [];
+  await Promise.all(syms.map(async s => {
+    const u = US.get(s);
+    if (!u) return missing.push(s);
+    const { dates, px } = await pxFile(iv, u.file);
+    const at = new Map(dates.map((d, i) => [d, px[s][i]])), end = dates.at(-1);
+    let last = null; // carry a price over a missing date, but never past the end of the file
+    prices[s] = { name: u.name, type: u.type, px: D.iv[iv].dates.map(d => d > end ? null : (last = at.get(d) ?? last)) };
+  }));
+  return { prices, missing };
+}
+async function serverPrices(iv, syms) {
+  const r = await fetch(`/api/prices?interval=${iv}&syms=${encodeURIComponent(syms.join(','))}`);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+}
+const unavailable = {}; // per interval: symbols the server had no data for, so we don't ask again
+let custom = { tickers: [], bench: 'SPY' };
+try { Object.assign(custom, JSON.parse(localStorage.getItem('rrg.custom') || '{}')); } catch {}
+let reqSeq = 0;
+
+function msg(text, err) { cmsg.textContent = text || ''; cmsg.className = 'cmsg' + (err ? ' err' : ''); }
+function saveCustom() {
+  try { localStorage.setItem('rrg.custom', JSON.stringify(custom)); } catch {}
+  // Live server: the list rides in the URL so it can be shared. Snapshot pages keep a plain #custom.
+  history.replaceState(null, '', D.live ? '#custom:' + custom.tickers.join(',') + '@' + custom.bench : '#custom');
+}
+function emptyGroup() {
+  return { key: 'custom', label: `Custom vs ${custom.bench}`, bench: custom.bench, dates: ['—'], series: [] };
+}
+function renderChips() {
+  const colorOf = Object.fromEntries((S || []).map(s => [s.sym, s.color]));
+  chipsEl.replaceChildren(...custom.tickers.map(t => {
+    const c = document.createElement('span'); c.className = 'chip';
+    c.innerHTML = `<span class="sw" style="background:${colorOf[t] || 'var(--line)'};margin:0"></span>${t}<button title="Remove ${t}" aria-label="Remove ${t}">×</button>`;
+    c.querySelector('button').onclick = () => { custom.tickers = custom.tickers.filter(x => x !== t); refreshCustom(); };
+    return c;
+  }));
+}
+function openCustom(key) {
+  // #custom:AAPL,MSFT@QQQ  -> load that list (shareable link); plain #custom -> saved list
+  const m = key.match(/^custom:([^@]*)(?:@(.+))?$/);
+  if (m) {
+    const t = m[1].toUpperCase().split(',').map(s => s.trim()).filter(s => SYM_RE.test(s));
+    custom = { tickers: [...new Set(t)], bench: (m[2] || custom.bench).toUpperCase() };
+  }
+  customBar.hidden = false;
+  refreshCustom();
+}
+async function refreshCustom() {
+  benchIn.value = custom.bench;
+  saveCustom();
+  if (!custom.tickers.length) {
+    setGroup(emptyGroup());
+    return msg('Search above to add US stocks or ETFs.');
+  }
+  const seq = ++reqSeq, iv = IV, pp = D.iv[iv];
+  // Fetch prices for any ticker the page doesn't have yet, on this interval's dates.
+  {
+    const skip = unavailable[iv] ||= new Set();
+    const need = [custom.bench, ...custom.tickers].filter(s => !pp.prices[s] && !skip.has(s));
+    if (need.length) {
+      msg(`Loading ${need.join(', ')}…`);
+      renderChips();
+      try {
+        const j = await (D.live ? serverPrices : usPrices)(iv, need);
+        Object.assign(pp.prices, j.prices);
+        j.missing.forEach(s => skip.add(s));
+      } catch (e) {
+        if (seq === reqSeq) { setGroup(emptyGroup()); msg(D.live ? 'Lost connection to the server. Is "node rrg.js --serve" still running?' : `Couldn't load prices for ${need.join(', ')}. Reload the page to try again.`, true); }
+        return;
+      }
+      if (seq !== reqSeq || iv !== IV) return;
+    }
+  }
+  if (!P.prices[custom.bench]) {
+    setGroup(emptyGroup());
+    return msg(D.live ? `No data for benchmark ${custom.bench}.` : `No prices for ${custom.bench}. Try another benchmark.`, true);
+  }
+  const g = computeGroup({ key: 'custom', label: `Custom vs ${custom.bench}`, bench: custom.bench, tickers: custom.tickers });
+  setGroup(g);
+  const short = g.series.filter(s => !s.pts.some(Boolean)).map(s => s.sym);
+  const gone = g.missing.length && `No data for ${g.missing.join(', ')}.`;
+  msg([gone, short.length && `Not enough history yet for ${short.join(', ')}.`].filter(Boolean).join(' '), true);
+}
+async function addTicker(sym) {
+  sym = sym.toUpperCase().trim();
+  if (!SYM_RE.test(sym)) return;
+  if (!D.live && !P.prices[sym]) {
+    await loadUS();
+    if (!US) return msg("Couldn't load the symbol list. Try again in a moment.", true);
+    if (!US.has(sym)) return msg(`No US stock or ETF with the ticker ${sym}.`, true);
+  }
+  if (custom.tickers.length >= 40) return msg('Up to 40 tickers per list.', true);
+  if (!custom.tickers.includes(sym)) custom.tickers.push(sym);
+  qIn.value = ''; closeSugg(); refreshCustom(); qIn.focus();
+}
+
+let suggItems = [], act = -1, searchTimer, searchSeq = 0;
+function closeSugg() { sugg.hidden = true; suggItems = []; act = -1; }
+function renderSugg() {
+  sugg.replaceChildren(...suggItems.map((it, i) => {
+    const li = document.createElement('li');
+    li.className = (i === act ? 'act ' : '') + (custom.tickers.includes(it.symbol) ? 'has' : '');
+    li.innerHTML = `<b></b><span class="n"></span><span class="e"></span>`;
+    li.children[0].textContent = it.symbol; li.children[1].textContent = it.name;
+    li.children[2].textContent = [it.exch, it.type === 'EQUITY' ? 'Stock' : it.type].filter(Boolean).join(' · ');
+    li.title = it.name;
+    li.onmousedown = e => { e.preventDefault(); addTicker(it.symbol); };
+    return li;
+  }));
+  sugg.hidden = !suggItems.length;
+}
+qIn.oninput = () => {
+  clearTimeout(searchTimer);
+  const q = qIn.value.trim();
+  if (!q) return closeSugg();
+  if (!D.live) {
+    // Published page: search its own symbol list. Exact ticker first, then ticker prefix, then name matches.
+    if (!US) loadUS().then(() => { if (US && qIn.value.trim() === q) qIn.oninput(); });
+    const Q = q.toUpperCase(), all = Object.entries(P.prices).concat(US ? [...US].filter(([s]) => !P.prices[s]) : []);
+    const bySym = all.filter(([s]) => s.startsWith(Q)).sort((a, b) => a[0].length - b[0].length);
+    const byName = all.filter(([s, p]) => !s.startsWith(Q) && p.name.toUpperCase().includes(Q));
+    suggItems = [...bySym, ...byName].slice(0, 10).map(([s, p]) => ({ symbol: s, name: p.name, exch: '', type: p.type }));
+    act = suggItems.length ? 0 : -1; return renderSugg();
+  }
+  searchTimer = setTimeout(async () => {
+    const seq = ++searchSeq;
+    try {
+      const r = await fetch('/api/search?q=' + encodeURIComponent(q));
+      const items = r.ok ? await r.json() : [];
+      if (seq !== searchSeq || qIn.value.trim() !== q) return;
+      suggItems = items; act = items.length ? 0 : -1; renderSugg();
+    } catch { closeSugg(); }
+  }, 200);
+};
+qIn.onkeydown = e => {
+  if (e.key === 'ArrowDown' && suggItems.length) { act = (act + 1) % suggItems.length; renderSugg(); e.preventDefault(); }
+  else if (e.key === 'ArrowUp' && suggItems.length) { act = (act - 1 + suggItems.length) % suggItems.length; renderSugg(); e.preventDefault(); }
+  else if (e.key === 'Enter') { e.preventDefault(); suggItems[act] ? addTicker(suggItems[act].symbol) : addTicker(qIn.value); }
+  else if (e.key === 'Escape') closeSugg();
+};
+qIn.onblur = () => setTimeout(closeSugg, 100);
+benchIn.onchange = () => {
+  const b = benchIn.value.toUpperCase().trim();
+  if (SYM_RE.test(b)) { custom.bench = b; refreshCustom(); } else benchIn.value = custom.bench;
+};
+document.getElementById('clearCustom').onclick = () => { custom.tickers = []; refreshCustom(); };
+document.getElementById('toCustom').onclick = () => {
+  stopPlay();
+  custom = { tickers: G.series.map(s => s.sym), bench: G.bench };
+  customBar.hidden = false; refreshCustom();
+};
+const x = v => M.l + (v - (100 - ext)) / (2 * ext) * (W - M.l - M.r);
+const y = v => H - M.b - (v - (100 - ext)) / (2 * ext) * (H - M.t - M.b);
+
+const quad = p => p[0] >= 100 ? (p[1] >= 100 ? 'Leading' : 'Weakening') : (p[1] >= 100 ? 'Improving' : 'Lagging');
+const QC = { Leading: 'var(--leadT)', Weakening: 'var(--weakT)', Lagging: 'var(--lagT)', Improving: 'var(--impT)' };
+const el = (tag, attrs, text) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+
+function draw() {
+  const end = +slider.value, tail = +tailIn.value;
+  document.getElementById('date').textContent = G.dates[end];
+  document.getElementById('tailv').textContent = tail;
+  svg.replaceChildren();
+  const cx = x(100), cy = y(100), x0 = x(100 - ext), x1 = x(100 + ext), y0 = y(100 + ext), y1 = y(100 - ext);
+  [['--imp', x0, y0], ['--lead', cx, y0], ['--lag', x0, cy], ['--weak', cx, cy]].forEach(([c, qx, qy]) =>
+    svg.append(el('rect', { x: qx, y: qy, width: cx - x0, height: cy - y0, fill: `var(${c})` })));
+  [['Improving', x0 + 10, y0 + 20, 'start', '--impT'], ['Leading', x1 - 10, y0 + 20, 'end', '--leadT'],
+   ['Lagging', x0 + 10, y1 - 10, 'start', '--lagT'], ['Weakening', x1 - 10, y1 - 10, 'end', '--weakT']].forEach(([t, qx, qy, a, c]) =>
+    svg.append(el('text', { x: qx, y: qy, 'text-anchor': a, class: 'qlabel', fill: `var(${c})` }, t)));
+  // ticks
+  const step = ext > 4 ? 2 : ext > 2 ? 1 : 0.5;
+  for (let v = Math.ceil((100 - ext) / step) * step; v <= 100 + ext + 1e-9; v += step) {
+    svg.append(el('line', { x1: x(v), x2: x(v), y1: y1, y2: y1 + 4, stroke: 'var(--line)' }));
+    svg.append(el('text', { x: x(v), y: y1 + 17, 'text-anchor': 'middle', class: 'tick' }, +v.toFixed(1)));
+    svg.append(el('line', { x1: x0 - 4, x2: x0, y1: y(v), y2: y(v), stroke: 'var(--line)' }));
+    svg.append(el('text', { x: x0 - 7, y: y(v) + 4, 'text-anchor': 'end', class: 'tick' }, +v.toFixed(1)));
+  }
+  svg.append(el('line', { x1: cx, x2: cx, y1: y0, y2: y1, stroke: 'var(--muted)', 'stroke-opacity': .5 }));
+  svg.append(el('line', { x1: x0, x2: x1, y1: cy, y2: cy, stroke: 'var(--muted)', 'stroke-opacity': .5 }));
+  svg.append(el('rect', { x: x0, y: y0, width: x1 - x0, height: y1 - y0, fill: 'none', stroke: 'var(--line)' }));
+  svg.append(el('text', { x: (x0 + x1) / 2, y: H - 8, 'text-anchor': 'middle', class: 'tick' }, 'JdK RS-Ratio (relative strength trend) →'));
+  const yl = el('text', { x: 14, y: (y0 + y1) / 2, 'text-anchor': 'middle', class: 'tick', transform: `rotate(-90 14 ${(y0 + y1) / 2})` }, 'JdK RS-Momentum →');
+  svg.append(yl);
+
+  for (const s of S) {
+    if (!s.on) continue;
+    const pts = s.pts.slice(Math.max(0, end - tail), end + 1).filter(Boolean);
+    if (!pts.length) continue;
+    const g = el('g', {});
+    const tt = el('title', {}, `${s.sym} – ${s.name}`);
+    g.append(tt);
+    if (pts.length > 1) {
+      g.append(el('polyline', { points: pts.map(p => `${x(p[0])},${y(p[1])}`).join(' '), fill: 'none', stroke: s.color, 'stroke-width': 1.75, 'stroke-linejoin': 'round', 'stroke-opacity': .8 }));
+      pts.slice(0, -1).forEach((p, i) => g.append(el('circle', { cx: x(p[0]), cy: y(p[1]), r: 2.2, fill: s.color, 'fill-opacity': .35 + .5 * i / pts.length })));
+    }
+    const h = pts.at(-1);
+    g.append(el('circle', { cx: x(h[0]), cy: y(h[1]), r: 5.5, fill: s.color, stroke: 'var(--panel)', 'stroke-width': 1.5 }));
+    g.append(el('text', { x: x(h[0]) + 8, y: y(h[1]) - 7, class: 'lbl', fill: s.color }, s.sym));
+    svg.append(g);
+  }
+  if (!S.some(s => s.on && s.pts.some(Boolean)))
+    svg.append(el('text', { x: (x0 + x1) / 2, y: (y0 + y1) / 2 - 12, 'text-anchor': 'middle', class: 'empty' },
+      G.key === 'custom' && !S.length ? 'Add tickers with the search box above' : 'Nothing to show'));
+  table(end);
+}
+
+let sortK = 'q', sortDir = 1;
+const QORDER = { Leading: 0, Weakening: 1, Lagging: 2, Improving: 3 };
+function table(end) {
+  const rows = S.map(s => { const p = s.pts[end]; return { s, p, q: p ? quad(p) : '—' }; });
+  rows.sort((a, b) => {
+    const va = sortK === 'sym' ? a.s.sym : sortK === 'q' ? (QORDER[a.q] ?? 9) * 1000 - (a.p?.[0] ?? 0) : sortK === 'r' ? a.p?.[0] ?? 0 : a.p?.[1] ?? 0;
+    const vb = sortK === 'sym' ? b.s.sym : sortK === 'q' ? (QORDER[b.q] ?? 9) * 1000 - (b.p?.[0] ?? 0) : sortK === 'r' ? b.p?.[0] ?? 0 : b.p?.[1] ?? 0;
+    return (va > vb ? 1 : va < vb ? -1 : 0) * sortDir * (sortK === 'r' || sortK === 'm' ? -1 : 1);
+  });
+  const tb = document.getElementById('rows');
+  tb.replaceChildren(...rows.map(({ s, p, q }) => {
+    const tr = document.createElement('tr');
+    if (!s.on) tr.className = 'off';
+    const drill = DRILL[s.sym] && groupKeys.has(DRILL[s.sym]) && G.key !== DRILL[s.sym]
+      ? `<a class="drill" data-g="${DRILL[s.sym]}" title="Show this sector's top holdings">stocks →</a>` : '';
+    tr.innerHTML = `<td><span class="sw" style="background:${s.color}"></span><b>${s.sym}</b>${drill}<span class="nm">${s.name}</span></td>
+      <td><span class="q" style="color:${QC[q] || 'inherit'}">${q}</span></td>
+      <td>${p ? p[0].toFixed(2) : '—'}</td><td>${p ? p[1].toFixed(2) : '—'}</td>`;
+    tr.onclick = e => {
+      if (e.target.dataset.g) { stopPlay(); return loadGroup(e.target.dataset.g); }
+      s.on = !s.on; draw();
+    };
+    return tr;
+  }));
+}
+
+document.querySelectorAll('th').forEach(th => th.onclick = () => {
+  const k = th.dataset.k; sortDir = sortK === k ? -sortDir : 1; sortK = k; draw();
+});
+document.getElementById('all').onclick = () => { S.forEach(s => s.on = true); draw(); };
+document.getElementById('none').onclick = () => { S.forEach(s => s.on = false); draw(); };
+slider.oninput = tailIn.oninput = draw;
+presetSel.onchange = () => { stopPlay(); loadGroup(presetSel.value); };
+window.onhashchange = () => { if (location.hash.slice(1) !== G.key) { stopPlay(); loadGroup(location.hash.slice(1)); } };
+// ---------- Weekly / Daily ----------
+const ivSeg = document.getElementById('ivSeg');
+const paintIv = () => ivSeg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.iv === IV)));
+ivSeg.querySelectorAll('button').forEach(b => b.onclick = async () => {
+  const iv = b.dataset.iv;
+  if (iv === IV) return;
+  stopPlay();
+  ivSeg.querySelectorAll('button').forEach(x => x.disabled = true);
+  try {
+    if (!D.iv[iv]) document.getElementById('sub').textContent = `Loading ${D.intervals[iv].toLowerCase()} data…`;
+    await ensureIv(iv);
+    IV = iv; P = D.iv[iv];
+    try { localStorage.setItem('rrg.interval', iv); } catch {}
+    paintIv();
+    if (G.key === 'custom') refreshCustom(); else loadGroup(G.key);
+  } catch {
+    document.getElementById('sub').textContent = `Couldn't load ${D.intervals[iv].toLowerCase()} data. Try again in a moment.`;
+  } finally {
+    ivSeg.querySelectorAll('button').forEach(x => x.disabled = false);
+  }
+});
+paintIv();
+
+let timer = null;
+const playBtn = document.getElementById('play');
+function stopPlay() { clearInterval(timer); timer = null; playBtn.textContent = 'Play'; }
+playBtn.onclick = () => {
+  if (timer) return stopPlay();
+  if (+slider.value >= +slider.max) slider.value = Math.min(+tailIn.value, +slider.max);
+  playBtn.textContent = 'Pause';
+  timer = setInterval(() => {
+    if (+slider.value >= +slider.max) return stopPlay();
+    slider.value = +slider.value + 1; draw();
+  }, IV === '1d' ? 90 : 180); // daily has ~5x the bars, so play it faster
+};
+loadGroup(location.hash.slice(1));
+}
+</script>

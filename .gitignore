@@ -1,0 +1,7 @@
+# Generated pages and downloaded prices (recreated by rrg.js)
+artifact/
+cache/
+rrg.html
+
+# Local tool settings
+.claude/
